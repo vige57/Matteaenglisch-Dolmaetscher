@@ -308,18 +308,35 @@
     };
 
     async function loadVersion() {
-        // 1. Lausche auf Nachrichten vom Service Worker
+        const versionEl = document.getElementById('app-version');
+        // 1. Fallback aus manifest.json (funktioniert auch ohne Service Worker)
+        try {
+            const res = await fetch('manifest.json');
+            if (res.ok) {
+                const data = await res.json();
+                if (data.version && versionEl.textContent === '...') {
+                    versionEl.textContent = 'v' + data.version;
+                }
+            }
+        } catch (e) {}
+
+        // 2. Falls Service Worker verfügbar: aktuelle SW-Version abfragen
+        if (!('serviceWorker' in navigator)) {
+            if (versionEl.textContent === '...') versionEl.textContent = '';
+            return;
+        }
         navigator.serviceWorker.addEventListener('message', (event) => {
             if (event.data && (event.data.type === 'VERSION_INFO' || event.data.type === 'SW_ACTIVATED')) {
-                document.getElementById('app-version').textContent = 'v' + event.data.version;
+                versionEl.textContent = 'v' + event.data.version;
             }
         });
 
-        // 2. Sobald der SW bereit ist, frage die Version ab
-        const reg = await navigator.serviceWorker.ready;
-        if (reg.active) {
-            reg.active.postMessage({ action: 'GET_VERSION' });
-        }
+        try {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg.active) {
+                reg.active.postMessage({ action: 'GET_VERSION' });
+            }
+        } catch (e) {}
     }
     inputArea.addEventListener('input', translate);
     skipShortBox.addEventListener('change', translate);
@@ -332,7 +349,7 @@
     function closeModal(id)           { document.getElementById(id).classList.remove('open'); }
     function closeModalOutside(e, id) { if (e.target === document.getElementById(id)) closeModal(id); }
     document.addEventListener('keydown', e => {
-        if (e.key==='Escape') ['modalAnleitung','modalRegeln'].forEach(id=>closeModal(id));
+        if (e.key==='Escape') ['modalAnleitung','modalRegeln','modalFavs'].forEach(id=>closeModal(id));
     });
 
     const FS_SIZES=[
@@ -361,6 +378,7 @@
         lastTokens=[];isShowingBack=false;
         document.getElementById('outputLabel').textContent='Matteänglisch';
         document.getElementById('toggleBackBtn').textContent='⇄ Rückumstellung';
+        syncLernmodusAfterTextChange();
         inputArea.focus();
     }
 
@@ -368,7 +386,14 @@
 
     function translate(){
         const text=inputArea.value;
-        if(!text.trim()){outputArea.innerHTML='';warningsArea.innerHTML='';return;}
+        if(!text.trim()){
+            outputArea.innerHTML='';warningsArea.innerHTML='';
+            lastTokens=[];isShowingBack=false;
+            document.getElementById('outputLabel').textContent='Matteänglisch';
+            document.getElementById('toggleBackBtn').textContent='⇄ Rückumstellung';
+            syncLernmodusAfterTextChange();
+            return;
+        }
         const parts=text.split(/([ \-\n])/);
         let results_data=[],warnings=[];
         parts.forEach((part,idx)=>{
@@ -377,7 +402,10 @@
             else if(part.length>0){
                 const nextPart=parts[idx+1];
                 if(part.length===1&&VOKALE.includes(part)&&nextPart==='-'){
-                    results_data.push({type:'plain',value:part===part.toUpperCase()?'Ie':'ie'});
+                    const isPartUpper=part===part.toUpperCase()&&part!==part.toLowerCase();
+                    const followingWord=(parts[idx+2]||'').replace(/[^a-zA-ZäöüÄÖÜ]/g,'');
+                    const followingAllCaps=followingWord.length>0&&followingWord===followingWord.toUpperCase()&&followingWord!==followingWord.toLowerCase();
+                    results_data.push({type:'plain',value:isPartUpper?(followingAllCaps?'IE':'Ie'):'ie'});
                 } else {
                     const translated=transformWord(part,nextPart);
                     results_data.push(translated.token);
@@ -390,6 +418,7 @@
         document.getElementById('toggleBackBtn').textContent='⇄ Rückumstellung';
         outputArea.innerHTML=renderTokens(lastTokens,false);
         displayWarnings([...new Set(warnings)]);
+        syncLernmodusAfterTextChange();
     }
 
     let lastTokens=[],isShowingBack=false;
@@ -398,20 +427,25 @@
         return tokens.map((t,idx)=>{
             if(t.type==='sep')return t.value;
             let inner='';
-            const lead = t.leadPunc || '';
+            const lead = escHtml(t.leadPunc || '');
             if(t.type==='plain'){
                 inner=escHtml(t.value);
             } else if(!back){
+                const endE=t.isAllCaps?'E':'e';
+                const consOut=t.isAllCaps?t.cons.toUpperCase():t.cons.toLowerCase();
                 const consHtml=markConsBox.checked&&t.cons
-                    ?`<span style="color:#d71b51;">${escHtml(t.cons.toLowerCase())}</span>`
-                    :escHtml(t.cons.toLowerCase());
-                inner=lead + escHtml(t.prefix)+escHtml(t.mid)+"'"+consHtml+'e'+escHtml(t.punc);
+                    ?`<span style="color:#d71b51;">${escHtml(consOut)}</span>`
+                    :escHtml(consOut);
+                inner=lead + escHtml(t.prefix)+escHtml(t.mid)+"'"+consHtml+endE+escHtml(t.punc);
             } else {
                 if(!t.cons){
                     inner=lead + `<span style="color:#d71b51;">${escHtml(t.prefix)}</span>`+escHtml(t.mid)+escHtml(t.punc);
                 } else {
-                    const firstChar=t.upper?t.cons[0].toUpperCase()+t.cons.slice(1).toLowerCase():t.cons.toLowerCase();
-                    inner=lead + escHtml(firstChar)+`<span style="color:#d71b51;">i</span>`+escHtml(t.mid)+escHtml(t.punc);
+                    const firstChar=t.isAllCaps
+                        ?t.cons.toUpperCase()
+                        :(t.upper?t.cons[0].toUpperCase()+t.cons.slice(1).toLowerCase():t.cons.toLowerCase());
+                    const backI=t.isAllCaps?'I':'i';
+                    inner=lead + escHtml(firstChar)+`<span style="color:#d71b51;">${backI}</span>`+escHtml(t.mid)+escHtml(t.punc);
                 }
             }
             if(lernmodusActive&&t.type!=='sep'){
@@ -433,7 +467,7 @@
 
     function transformWord(rawWord, nextSep) {
         // 1. Trenne führende und nachfolgende Sonderzeichen/Satzzeichen sauber ab (z.B. "(Hoi!")
-        const match = rawWord.replace(/'/g, '').match(/^([^a-zA-ZäöüÄÖÜ]*)(.*?)([^a-zA-ZäöüÄÖÜ]*)$/);
+        const match = rawWord.replace(/['’‘ʼ]/g, '').match(/^([^a-zA-ZäöüÄÖÜ]*)(.*?)([^a-zA-ZäöüÄÖÜ]*)$/);
         if (!match) return { token: { type: 'plain', value: rawWord }, warning: null };
 
         const leadPunc = match[1] || "";
@@ -450,10 +484,10 @@
             return { token: { type: 'plain', value: leadPunc + word + trailPunc }, warning: null };
 
         const startsWithUpper=word[0]===word[0].toUpperCase()&&word[0]!==word[0].toLowerCase();
-        const isAllCaps = word.length > 1 && word === word.toUpperCase();
+        const isAllCaps = word.length > 1 && word === word.toUpperCase() && word !== word.toLowerCase();
 
         if(word.length===2&&word[0].toLowerCase()===word[1].toLowerCase()&&VOKALE.includes(word[0]))
-            return { token: { type: 'plain', value: leadPunc + (startsWithUpper ? 'Ie' : 'ie') + trailPunc }, warning: null };
+            return { token: { type: 'plain', value: leadPunc + (isAllCaps ? 'IE' : (startsWithUpper ? 'Ie' : 'ie')) + trailPunc }, warning: null };
 
         let a='',b='',i=0;
         while(i<word.length&&!VOKALE.includes(word[i])){a+=word[i];i++;}
@@ -463,13 +497,18 @@
         }
         let c=word.substring(i);
         c=handleY(c,word);
-        let forbiddenCount=0,lastForbidden='',cleanC='';
+        let forbiddenCount=0,lastForbidden='',lastReplE='e',cleanC='';
         for(let char of c){
-            if(VERBOTENE_REST.includes(char)){forbiddenCount++;lastForbidden=char;cleanC+='e';}
+            if(VERBOTENE_REST.includes(char)){
+                forbiddenCount++;lastForbidden=char;
+                const replE=(char===char.toUpperCase()&&char!==char.toLowerCase())?'E':'e';
+                lastReplE=replE;
+                cleanC+=replE;
+            }
             else cleanC+=char;
         }
         if (forbiddenCount > 1) return { token: { type: 'plain', value: leadPunc + word + trailPunc }, warning: `"${word}": Zu viele unerlaubte Selbstlaute: Wort mit "-" trennen.` };
-        const warning = forbiddenCount === 1 ? `"${word}": Vokal "${lastForbidden}" durch "e" ersetzt.` : null;
+        const warning = forbiddenCount === 1 ? `"${word}": Vokal "${lastForbidden}" durch "${lastReplE}" ersetzt.` : null;
         
         const prefix = (startsWithUpper ? 'I' : 'i');
 
@@ -485,7 +524,7 @@
         for(let j=0;j<rest.length;j++){
             let char=rest[j];
             if(char.toLowerCase()==='y'){
-                let globalIdx=fullWord.indexOf(rest)+j;
+                let globalIdx=(fullWord.length-rest.length)+j;
                 let prev=fullWord[globalIdx-1],next=fullWord[globalIdx+1];
                 if(prev&&next&&VOKALE.includes(prev)&&VOKALE.includes(next))
                     newRest+=(char==='Y'?'J':'j');
@@ -506,6 +545,27 @@
     // ── Lernmodus ────────────────────────────────────────────────
     let lernmodusActive=false, selectedWordEl=null, selectedTokenIdx=-1;
 
+    function showLernEmptyHint(){
+        const el=document.getElementById('lerninhalt');
+        if(el) el.innerHTML='<div class="lern-hint">Gib oben zuerst einen Text ein, um den Übersetzungsvorgang Schritt für Schritt anzusehen.</div>';
+    }
+
+    function syncLernmodusAfterTextChange(){
+        clearAnimTimeouts();
+        seqRunning=false; seqPaused=false;
+        seqWordTokens=[]; seqPos=0;
+        selectedWordEl=null; selectedTokenIdx=-1;
+        if(!lernmodusActive) return;
+        const firstWordIdx=lastTokens.findIndex(t=>t.type==='word');
+        if(firstWordIdx>=0){
+            const el=document.querySelector(`#output .word-token[data-idx="${firstWordIdx}"]`);
+            if(el){ el.classList.add('selected'); selectedWordEl=el; selectedTokenIdx=firstWordIdx; }
+            showLernDetails(lastTokens[firstWordIdx]);
+        } else {
+            showLernEmptyHint();
+        }
+    }
+
     function toggleLernmodus(){
         lernmodusActive=!lernmodusActive;
         const btn=document.getElementById('lernBtn');
@@ -517,8 +577,7 @@
         clearAnimTimeouts();
         seqRunning=false; seqPaused=false;
 
-        if(lernmodusActive && lastTokens.length){
-            // Auto-select first word token
+        if(lernmodusActive){
             const firstWordIdx=lastTokens.findIndex(t=>t.type==='word');
             if(firstWordIdx>=0){
                 // Wait for DOM render
@@ -527,6 +586,8 @@
                     if(el){ el.classList.add('selected'); selectedWordEl=el; selectedTokenIdx=firstWordIdx; }
                     showLernDetails(lastTokens[firstWordIdx]);
                 },50);
+            } else {
+                showLernEmptyHint();
             }
         }
     }
@@ -677,16 +738,17 @@
         if(token.type==='plain'){
             const rawVal=token.value.replace(/<[^>]*>/g,'');
             el.innerHTML=`
-                <div class="lern-special">⚠ <span>Das Wort <strong>«${escHtml(rawVal)}»</strong> wurde nicht umgestellt (zu kurz, kein Vokal, oder Vokalstart ohne Konsonant).</span></div>
-                <div class="lern-rule">Wörter ohne Konsonant am Anfang, mit nur einem Buchstaben oder ohne Vokal können nicht nach dem Standardverfahren übersetzt werden.</div>`;
+                <div class="lern-special">⚠ <span>Das Wort <strong>«${escHtml(rawVal)}»</strong> wurde nicht nach dem Standardverfahren umgestellt (z. B. nur 1–2 Buchstaben, kein Vokal, Sonderfall wie Vorsilbe/Doppelvokal oder zu viele unerlaubte Vokale im Wortrest).</span></div>
+                <div class="lern-rule">Tipp: Bei längeren Wörtern mit mehreren unerlaubten Vokalen (a, o, ä, ö, ü) im Wortrest hilft ein Bindestrich (z. B. <strong>Sa-lat</strong>).</div>`;
             return;
         }
 
-        const{prefix,mid,cons,punc,vowel,upper}=token;
+        const{prefix,mid,cons,punc,vowel,upper,isAllCaps}=token;
         const hasVowelStart=!cons;
         const midDisplay=mid||'';
-        const consLower=cons?cons.toLowerCase():'';
-        const consHtmlResult=cons?`<span class="cons-mark">${escHtml(consLower)}</span>e`:'e';
+        const endE=isAllCaps?'E':'e';
+        const consOut=cons?(isAllCaps?cons.toUpperCase():cons.toLowerCase()):'';
+        const consHtmlResult=cons?`<span class="cons-mark">${escHtml(consOut)}</span>${endE}`:endE;
 
         // Kons.-Tile: original case (cons stores original capitalisation)
         const consDisplay=hasVowelStart?'—':escHtml(cons);
@@ -742,7 +804,7 @@
             <div style="grid-column:4;grid-row:4;"></div>
             <div class="ag-cell ag-label" style="grid-column:5;grid-row:4;opacity:0;transition:opacity 0.4s;" id="tagB-rest">Rest</div>
             <div style="grid-column:6;grid-row:4;"></div>
-            <div class="ag-cell ag-label" style="grid-column:7;grid-row:4;opacity:0;transition:opacity 0.4s;" id="tagB-cons">${cons?"Kons. + 'e'":"+ 'e'"}</div>
+            <div class="ag-cell ag-label" style="grid-column:7;grid-row:4;opacity:0;transition:opacity 0.4s;" id="tagB-cons">${cons?`Kons. + '${endE}'`:`+ '${endE}'`}</div>
 
             <div style="grid-column:1;grid-row:5;"></div>
             <div style="grid-column:2;grid-row:5;"></div>
@@ -755,7 +817,7 @@
             </div>
             <div style="grid-column:6;grid-row:5;"></div>
             <div class="ag-cell" style="grid-column:7;grid-row:5;opacity:0;transition:opacity 0.4s;" id="blockB-cons">
-                <div class="lern-tile cons">${cons?escHtml(consLower)+'<span style="color:#1a2e4a;">e</span>':'<span style="color:#1a2e4a;">e</span>'}</div>
+                <div class="lern-tile cons">${cons?escHtml(consOut)+`<span style="color:#1a2e4a;">${endE}</span>`:`<span style="color:#1a2e4a;">${endE}</span>`}</div>
             </div>
         </div>`;
 
@@ -769,18 +831,18 @@
             let ausspText = null;
             const p = escHtml(prefix);
             const m = midDisplay ? escHtml(midDisplay) : '';
-            const cL = cons ? escHtml(cons.toLowerCase()) : '';
+            const cOut = cons ? escHtml(consOut) : '';
             if(!cons){
-                // Vokalstart: '(h)e
-                ausspText = p + m + "&#x27;<span style=\"color:#2563a8;\">(h)</span>e";
+                // Vokalstart: '(h)e / '(h)E
+                ausspText = p + m + "&#x27;<span style=\"color:#2563a8;\">(h)</span>" + endE;
             } else if(midDisplay && midDisplay[0].toLowerCase()==='u'){
-                // Rest beginnt mit u: I(e)u....'cLe
+                // Rest beginnt mit u: I(e)u....'cOute
                 const mRest = escHtml(midDisplay);
-                ausspText = p + "<span style=\"color:#2563a8;\">(e)</span>" + mRest + "&#x27;" + cL + "e";
+                ausspText = p + "<span style=\"color:#2563a8;\">(e)</span>" + mRest + "&#x27;" + cOut + endE;
             } else if(midDisplay && midDisplay[0].toLowerCase()==='i'){
                 // Rest beginnt mit i: ersetze erstes i durch (e)
                 const mRest = escHtml(midDisplay.substring(1));
-                ausspText = p + "<span style=\"color:#2563a8;\">(e)</span>" + mRest + "&#x27;" + cL + "e";
+                ausspText = p + "<span style=\"color:#2563a8;\">(e)</span>" + mRest + "&#x27;" + cOut + endE;
             }
             if(ausspText){
                 html+=`<div id="animAussprache" style="opacity:0;transition:opacity 0.5s;font-size:0.83rem;color:#374151;line-height:1.5;margin-top:0.4rem;padding:0.4rem 0.75rem;background:rgba(255,255,255,0.7);border-radius:0.5rem;border-left:3px solid #4ade80;">
@@ -920,9 +982,7 @@
         const favs = favsLoad();
         if (!favs.length) return;
         const text = favs.map(f=>f.text).join('\n');
-        navigator.clipboard.writeText(text);
-        const btn = document.getElementById('btnFavCopy');
-        if (btn) { const orig=btn.innerHTML; btn.innerHTML='✓ Kopiert!'; setTimeout(()=>btn.innerHTML=orig,1800); }
+        copyTextWithFeedback(text, document.getElementById('btnFavCopy'), '✓ Kopiert!');
     }
 
     function favImport() {
@@ -982,22 +1042,32 @@
     // ── End Textbibliothek ────────────────────────────────────────
 
 
+    async function copyTextWithFeedback(text, btn, okLabel){
+        if(!text) return;
+        const orig = btn ? btn.innerHTML : '';
+        try {
+            if (!navigator.clipboard || !navigator.clipboard.writeText) throw new Error('Clipboard unavailable');
+            await navigator.clipboard.writeText(text);
+            if (btn) {
+                btn.innerHTML = okLabel;
+                setTimeout(() => btn.innerHTML = orig, 1800);
+            }
+        } catch (e) {
+            if (btn) {
+                btn.innerHTML = '⚠ Kopieren nicht möglich';
+                setTimeout(() => btn.innerHTML = orig, 2200);
+            }
+        }
+    }
+
     function copyToClipboard(event){
-        const text=outputArea.innerText;
-        if(!text)return;
-        navigator.clipboard.writeText(text);
-        const btn=event.currentTarget;
-        btn.innerHTML='✅ Kopiert!';
-        setTimeout(()=>btn.innerHTML='📋 Kopieren',2000);
+        copyTextWithFeedback(outputArea.innerText, event.currentTarget, '✅ Kopiert!');
     }
 </script>
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', async () => {
-                                try{
-                    const manifestRes = await fetch('manifest.json');
-                    const manifestData = await manifestRes.json();
-                    const version = manifestData.version || '1.0.0';
+                try{
                     const reg = await navigator.serviceWorker.register('./sw.js');
 
                     function createUpdateBanner(reg){
