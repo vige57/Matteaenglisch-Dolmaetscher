@@ -1,6 +1,6 @@
 # 📖 Haupt-Spezifikation: Matteänglisch-Dolmetscher (IST-Zustand)
 
-**Stand:** Version `1.7.17`  
+**Stand:** Version `1.7.18`  
 **Live-App:** https://vige57.github.io/Matteaenglisch-Dolmaetscher/  
 **Zweck:** Interaktiver Übersetzer und Lernhelfer für Matteänglisch (Berner Geheimsprache), nutzbar im Browser und installierbar als App (PWA) auf Smartphone & Desktop.
 
@@ -95,7 +95,7 @@ Jedes Wort besteht aus drei Teilen:
 
 - **Erscheinungsbild:** Bewusst **helle, gut lesbare Oberfläche** (Creme-Hintergrund, weisse Karte, Berner Rot & Blau).
 - **Ein- und Ausgabefeld:** `#input` und `#output` sind bewusst **gleich hoch (`8rem`)**.
-- **Responsive Breakpoints:** Drei Stufen — Smartphone (`≤ 520 px`), Tablet (`521–1024 px`) und Desktop (`> 1024 px`). Auf Smartphones umbrechen Button-Leisten und der Club-Banner sauber in eigene Zeilen.
+- **Responsive Breakpoints:** Drei Stufen — Smartphone (`≤ 520 px`), Tablet (`521–1024 px`) und Desktop (`> 1024 px`). Auf Smartphones (inkl. schmaler Geräte wie iPhone 12 mini mit `375 px`) bleiben sowohl der Club-Banner (`🐻 MATTEÄNGLISCH-CLUB BÄRN`) als auch die Fusszeilen-Knöpfe (`Version`, `Web`, `Mail`, `Kontakt`, Teilen-Signet) jeweils sauber einzeilig ohne Umbruch.
 
 ### Funktionsbereiche
 1. **Kopfzeile:** App-Logo und Titel *„Matteänglisch-Dolmätscher“*.
@@ -122,7 +122,7 @@ Jedes Wort besteht aus drei Teilen:
 6. **Textbibliothek / Favoriten (`#modalFavs`):**
    - Speichert jede nicht-leere Zeile aus dem Eingabefeld als einzelnen Favoriten (Duplikate werden vermieden).
    - Gespeicherte Texte lassen sich an der letzten Cursor-Position ins Eingabefeld einfügen, einzeln löschen, gesammelt kopieren oder zeilenweise importieren.
-7. **Fusszeile:** Banner/Link zum Matteänglisch-Club Bärn neben den Kontaktlinks (Web, Mail, Kontakt) und der aktuellen App-Version (`#app-version`).
+7. **Fusszeile:** Banner/Link zum Matteänglisch-Club Bärn neben der aktuellen App-Version (`#app-version`), den Kontaktlinks (Web, Mail, Kontakt) und einem kompakten **Teilen-Signet** (öffnet auf Smartphones das native Teilen-Menü mit dem App-Link und Begleittext *„Entdecke den Matteänglisch-Dolmätscher – der Übersetzer für die Berner Geheimsprache“*; auf Desktop-Browsern ohne Teilen-Menü wird der Link in die Zwischenablage kopiert mit kurzem Toast-Hinweis).
 
 ---
 

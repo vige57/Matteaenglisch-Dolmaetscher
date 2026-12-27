@@ -14,6 +14,8 @@ Status-Legende: `[ ]` Offen · `[~]` In Arbeit · `[x]` Erledigt
 ## 🟡 Setup, Wartbarkeit & Qualität (weiterhin ohne npm)
 
 - [x] **`.gitignore` für Windows-/OneDrive-Dateien erweitern** *(erledigt)*
+- [ ] **GitHub-Actions-Warnung beheben (`actions/checkout@v4`)**
+  - `actions/checkout@v4` in `.github/workflows/auto-version.yml` und `.github/workflows/deployment.yml` bei Gelegenheit auf eine aktuelle Version aktualisieren, um die Node.js-20-Deprecation-Warnung zu entfernen.
 - [ ] **Manuellen Start in `.github/workflows/auto-version.yml` reparieren**
   - `if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip ci]')`, damit ein manueller Lauf nicht übersprungen wird.
 - [ ] **Toten und doppelten Code aufräumen**
@@ -51,6 +53,9 @@ Status-Legende: `[ ]` Offen · `[~]` In Arbeit · `[x]` Erledigt
 
 ## ✅ Erledigt
 
+- [x] **Teilen-Funktion (Signet neben „Kontakt“) & Mobile-Layout fürs iPhone 12 mini (`375 px`):**
+  - Kompaktes Teilen-Signet rechts neben *„Kontakt“* (nutzt natives Teilen-Menü auf Smartphones mit Begleittext *„Entdecke den Matteänglisch-Dolmätscher – der Übersetzer für die Berner Geheimsprache“*; kopiert auf Desktop-Browsern den Link mit kurzem Toast-Hinweis).
+  - Club-Banner (`🐻 MATTEÄNGLISCH-CLUB BÄRN`) und Fusszeilen-Knöpfe (`Version`, `Web`, `Mail`, `Kontakt`, Teilen-Signet) bleiben auf schmalen Smartphones (`375 px`) jeweils sauber einzeilig ohne Umbruch.
 - [x] **Alle 10 Bugs aus dem Backlog behoben:**
   - Offline-Modus liefert gecachte `index.html` vor `offline.html` (`src/sw.js`).
   - Update-Banner funktioniert dank entferntem `skipWaiting()` im `install`-Event (`src/sw.js`).
