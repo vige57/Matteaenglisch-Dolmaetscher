@@ -5,7 +5,7 @@
 */
 
 const APP_PREFIX = 'matte-dolmetscher-';
-const VERSION = '1.7.17'; 
+const VERSION = '1.7.18'; 
 const PRECACHE_ASSETS = [
   './',
   './index.html',
