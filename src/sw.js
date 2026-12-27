@@ -7,6 +7,7 @@
 const APP_PREFIX = 'matte-dolmetscher-';
 const VERSION = '1.7.17'; 
 const PRECACHE_ASSETS = [
+  './',
   './index.html',
   './manifest.json',
   './images/icon-192.png',
@@ -27,7 +28,6 @@ self.addEventListener('install', (event)=>{
     }catch(e){
       console.warn('Precache failed', e);
     }
-    await self.skipWaiting();
   })());
 });
 
@@ -84,12 +84,17 @@ self.addEventListener('fetch', (event)=>{
     event.respondWith((async ()=>{
       try{
         const netRes = await networkFetchWithTimeout(req);
-        const cache = await caches.open(CACHE_NAME);
-        cache.put(req, netRes.clone()).catch(()=>{});
+        if(netRes && netRes.ok){
+          const cache = await caches.open(CACHE_NAME);
+          cache.put(req, netRes.clone()).catch(()=>{});
+        }
         return netRes;
       }catch(e){
         const cache = await caches.open(CACHE_NAME);
-        const cached = await cache.match('./offline.html');
+        const cached = await cache.match(req, { ignoreSearch: true })
+          || await cache.match('./index.html')
+          || await cache.match('./')
+          || await cache.match('./offline.html');
         return cached || Response.error();
       }
     })());
